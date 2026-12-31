@@ -1,6 +1,7 @@
 package space.gorogoro.afkscoreboard;
 
 import com.destroystokyo.paper.event.entity.EntityZapEvent;
+import io.papermc.paper.block.bed.BedEnterProblem;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -33,6 +34,7 @@ import org.bukkit.entity.Creaking;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Dolphin;
+import org.bukkit.entity.ElderGuardian;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Fish;
@@ -43,6 +45,7 @@ import org.bukkit.entity.Goat;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.IronGolem;
+import org.bukkit.entity.Monster;
 import org.bukkit.entity.MushroomCow;
 import org.bukkit.entity.Ocelot;
 import org.bukkit.entity.Panda;
@@ -55,6 +58,7 @@ import org.bukkit.entity.PolarBear;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.PufferFish;
 import org.bukkit.entity.Rabbit;
+import org.bukkit.entity.Ravager;
 import org.bukkit.entity.Salmon;
 import org.bukkit.entity.Sheep;
 import org.bukkit.entity.Sittable;
@@ -63,11 +67,15 @@ import org.bukkit.entity.Slime;
 import org.bukkit.entity.Sniffer;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Villager;
+import org.bukkit.entity.Warden;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.ZombieNautilus;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockShearEntityEvent;
+import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.CreeperPowerEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
@@ -83,6 +91,7 @@ import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerBedEnterEvent;
 import org.bukkit.event.player.PlayerBucketEntityEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -1003,6 +1012,10 @@ final class CosmeticService implements Listener {
             return null;
         }
         living.setSilent(true);
+        // 出現時の初期装備(ピグリンの金の剣、ヴェックスの鉄の剣など)を外す。初期装備は spawnEntity の中で付くので、ここで外す
+        if (living.getEquipment() != null) {
+            living.getEquipment().clear();
+        }
         Location look = player.getLocation();
         faceMount(living, look.getYaw(), look.getPitch());
         // 魚は乗せずに、本人が動いたときに頭の位置へ動かす(follows)
@@ -1516,7 +1529,11 @@ final class CosmeticService implements Listener {
     }
 
     private static boolean usesMobName(Entity rider) {
-        return rider instanceof Camel || rider instanceof Creeper;
+        // 背の高い・大きい MOB は、TextDisplay を乗せると統合版で名前が高く浮いたり顔に重なったりするので、MOB に名前を付ける
+        return rider instanceof Camel || rider instanceof Creeper
+                || rider instanceof Snowman || rider instanceof IronGolem || rider instanceof Ghast
+                || rider instanceof Creaking || rider instanceof Warden || rider instanceof Piglin
+                || rider instanceof ElderGuardian || rider instanceof Ravager;
     }
 
     /**
@@ -1693,9 +1710,49 @@ final class CosmeticService implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onChangeBlock(EntityChangeBlockEvent event) {
-        // 雪ゴーレムが足元に雪を置くのを止める。AI を切っても、この処理は残る
+        // 頭の MOB がブロックを変えるのを止める(雪ゴーレムの足跡の雪は、下の onBlockForm で止める)
         if (isOurs(event.getEntity())) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockForm(EntityBlockFormEvent event) {
+        // 雪ゴーレムの足跡の雪は EntityChangeBlockEvent ではなく、このイベントで来る。AI を切っても置く
+        if (event.getEntity().getType() == EntityType.SNOW_GOLEM && isOurs(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockShear(BlockShearEntityEvent event) {
+        // ディスペンサーのハサミで、羊の毛・ムーシュルームのキノコ・雪ゴーレムのカボチャを刈られないようにする
+        if (isOurs(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    // 頭の MOB(ウォーデンなどのモンスター)のせいで「モンスターが近くにいる」と寝られないのを、本物のモンスターがいないときだけ寝られるようにする。
+    // NOT_SAFE のときは最初から isCancelled() が true なので、ignoreCancelled は付けない
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onBedEnter(PlayerBedEnterEvent event) {
+        if (event.enterAction().problem() != BedEnterProblem.NOT_SAFE) {
+            return;
+        }
+        // バニラと同じ範囲(ベッドから横 8・縦 5)のモンスターを見る
+        Location center = event.getBed().getLocation().add(0.5, 0.5, 0.5);
+        boolean ours = false;
+        for (Entity nearby : center.getWorld().getNearbyEntities(center, 8.5, 5.5, 8.5)) {
+            if (!(nearby instanceof Monster)) {
+                continue;
+            }
+            if (!isOurs(nearby)) {
+                return;
+            }
+            ours = true;
+        }
+        if (ours) {
+            event.setUseBed(Event.Result.ALLOW);
         }
     }
 
