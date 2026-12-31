@@ -64,6 +64,9 @@ public class AFKScoreboard extends JavaPlugin implements Listener {
     // ゾーン内でスペクテイター・バニッシュ中のためボードを出していない人（戻ったときにボードを付け直す。メモリ上のみ）
     private final Set<UUID> concealedPlayers = new HashSet<>();
 
+    // 1 秒タスクが最後に見たとき、ゾーン内にいた人（テレポートなど PlayerMoveEvent が来ない出入りを見つけるため。メモリ上のみ）
+    private final Set<UUID> zonePlayers = new HashSet<>();
+
     // 救済猶予時間（5分 = 300,000ミリ秒）
     private static final long RECOVERY_GRACE_PERIOD_MS = 5 * 60 * 1000L;
 
@@ -654,14 +657,22 @@ public class AFKScoreboard extends JavaPlugin implements Listener {
         }
 
         for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            // テレポート・リスポーン・ポータルでの出入りは PlayerMoveEvent が来ないので、ここで拾う（判定はすでに計算している結果とメモリ上の Set だけ）
             if (!isPlayerInAnyZone(player.getLocation())) {
+                if (zonePlayers.remove(uuid) || currentSessionTimes.containsKey(uuid)
+                        || player.getScoreboard().equals(afkScoreboard)) {
+                    leaveZone(player);
+                }
                 continue;
             }
+            if (zonePlayers.add(uuid)) {
+                enterZone(player);
+            }
             // 週間累計は非表示中も残す。ボードに出すかどうかとは分ける
-            weeklyStore.addSecond(player.getUniqueId());
+            weeklyStore.addSecond(uuid);
 
             // ゾーン内でスペクテイター・バニッシュを切り替えた人のボードを合わせる（他プラグインのボードには触らない）
-            UUID uuid = player.getUniqueId();
             boolean showingBoard = player.getScoreboard().equals(afkScoreboard);
             if (isConcealed(player)) {
                 if (showingBoard) {
@@ -698,56 +709,70 @@ public class AFKScoreboard extends JavaPlugin implements Listener {
         }
 
         Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
 
         // 現在いずれかの放置ゾーン内にいるかチェック
-        boolean isNowInAnyZone = isPlayerInAnyZone(player.getLocation());
-
-        // --- 進入と退出の処理ロジック ---
-        if (isNowInAnyZone) {
-            // 変更点：afkhide中かどうかにかかわらず、エリア内に入ったらスコアボードを表示（スペクテイター・バニッシュ中は出さない）
-            if (!isConcealed(player) && !player.getScoreboard().equals(afkScoreboard)) {
-                player.setScoreboard(afkScoreboard);
-            }
-
-            // 初めていずれかの放置エリアに足を踏み入れたプレイヤーへの通知
-            if (!welcomedPlayers.contains(uuid)) {
-                welcomedPlayers.add(uuid);
-                // メッセージを送信
-                player.sendMessage("§b/afkhide §fで放置ランキングから自分を表示/非表示できます");
-                // 既読情報を config.yml へ保存（書き込みは専用スレッドで行う）
-                saveWelcomedPlayers();
-            }
-
-            // カウント用マップへの新規登録処理（通常モードのプレイヤーのみ）
-            if (!hiddenPlayers.contains(uuid) && !currentSessionTimes.containsKey(uuid)) {
-                int previousTime = 0;
-
-                // 回線落ち救済データが存在し、かつ5分以内であれば時間を復元
-                if (disconnectTimes.containsKey(uuid)) {
-                    long quitTime = disconnectTimes.remove(uuid);
-                    int savedTime = disconnectedSessionTimes.remove(uuid);
-
-                    if ((System.currentTimeMillis() - quitTime) <= RECOVERY_GRACE_PERIOD_MS) {
-                        previousTime = savedTime;
-                        player.sendMessage("§f回線落ちから5分以内に復帰したため、放置時間を引き継ぎました！");
-                    }
-                }
-                currentSessionTimes.put(uuid, previousTime);
-            }
+        if (isPlayerInAnyZone(player.getLocation())) {
+            zonePlayers.add(player.getUniqueId());
+            enterZone(player);
         } else {
-            // 変更点：エリア外に出たら、通常・afkhideモードに関係なく一律メインボードに戻す
-            if (player.getScoreboard().equals(afkScoreboard)) {
-                player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
-            }
-            concealedPlayers.remove(uuid);
+            zonePlayers.remove(player.getUniqueId());
+            leaveZone(player);
+        }
+    }
 
-            // 内部カウント対象だった場合はデータをリセット
-            if (currentSessionTimes.containsKey(uuid)) {
-                currentSessionTimes.remove(uuid);
-                disconnectedSessionTimes.remove(uuid);
-                disconnectTimes.remove(uuid);
+    /**
+     * ゾーンに入ったときの処理。何度呼んでもよい（移動のたびと、1 秒タスクが出入りを見つけたときに呼ぶ）
+     */
+    private void enterZone(Player player) {
+        UUID uuid = player.getUniqueId();
+        // 変更点：afkhide中かどうかにかかわらず、エリア内に入ったらスコアボードを表示（スペクテイター・バニッシュ中は出さない）
+        if (!isConcealed(player) && !player.getScoreboard().equals(afkScoreboard)) {
+            player.setScoreboard(afkScoreboard);
+        }
+
+        // 初めていずれかの放置エリアに足を踏み入れたプレイヤーへの通知
+        if (!welcomedPlayers.contains(uuid)) {
+            welcomedPlayers.add(uuid);
+            // メッセージを送信
+            player.sendMessage("§b/afkhide §fで放置ランキングから自分を表示/非表示できます");
+            // 既読情報を config.yml へ保存（書き込みは専用スレッドで行う）
+            saveWelcomedPlayers();
+        }
+
+        // カウント用マップへの新規登録処理（通常モードのプレイヤーのみ）
+        if (!hiddenPlayers.contains(uuid) && !currentSessionTimes.containsKey(uuid)) {
+            int previousTime = 0;
+
+            // 回線落ち救済データが存在し、かつ5分以内であれば時間を復元
+            if (disconnectTimes.containsKey(uuid)) {
+                long quitTime = disconnectTimes.remove(uuid);
+                int savedTime = disconnectedSessionTimes.remove(uuid);
+
+                if ((System.currentTimeMillis() - quitTime) <= RECOVERY_GRACE_PERIOD_MS) {
+                    previousTime = savedTime;
+                    player.sendMessage("§f回線落ちから5分以内に復帰したため、放置時間を引き継ぎました！");
+                }
             }
+            currentSessionTimes.put(uuid, previousTime);
+        }
+    }
+
+    /**
+     * ゾーンから出たときの処理。何度呼んでもよい
+     */
+    private void leaveZone(Player player) {
+        UUID uuid = player.getUniqueId();
+        // 変更点：エリア外に出たら、通常・afkhideモードに関係なく一律メインボードに戻す
+        if (player.getScoreboard().equals(afkScoreboard)) {
+            player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
+        }
+        concealedPlayers.remove(uuid);
+
+        // 内部カウント対象だった場合はデータをリセット
+        if (currentSessionTimes.containsKey(uuid)) {
+            currentSessionTimes.remove(uuid);
+            disconnectedSessionTimes.remove(uuid);
+            disconnectTimes.remove(uuid);
         }
     }
 
@@ -755,6 +780,7 @@ public class AFKScoreboard extends JavaPlugin implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         concealedPlayers.remove(uuid);
+        zonePlayers.remove(uuid);
         if (currentSessionTimes.containsKey(uuid)) {
             disconnectedSessionTimes.put(uuid, currentSessionTimes.remove(uuid));
             disconnectTimes.put(uuid, System.currentTimeMillis());
