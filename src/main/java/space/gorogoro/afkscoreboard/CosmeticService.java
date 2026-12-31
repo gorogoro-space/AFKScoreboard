@@ -734,21 +734,18 @@ final class CosmeticService implements Listener {
         }
         switch (kind) {
             case SMOKE -> world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, loc.clone().add(0.0, 0.35, 0.0), 1, 0.12, 0.02, 0.12, 0.0);
-            case WHITE_SMOKE -> world.spawnParticle(Particle.WHITE_SMOKE, loc.clone().add(0.0, 0.45, 0.0), 1, 0.12, 0.04, 0.12, 0.0);
+            case WHITE_SMOKE -> world.spawnParticle(Particle.WHITE_SMOKE, loc.clone().add(0.0, 0.45, 0.0), 4, 0.2, 0.1, 0.2, 0.0);
             case SPORE -> world.spawnParticle(Particle.SPORE_BLOSSOM_AIR, loc.clone().add(0.0, 1.1, 0.0), 2, 0.35, 0.35, 0.35, 0.0);
             case CRIMSON_SPORE -> world.spawnParticle(Particle.CRIMSON_SPORE, loc.clone().add(0.0, 1.1, 0.0), 2, 0.28, 0.25, 0.28, 0.0);
-            case WARPED_SPORE -> world.spawnParticle(Particle.WARPED_SPORE, loc.clone().add(0.0, 1.1, 0.0), 2, 0.28, 0.25, 0.28, 0.0);
             case CHERRY -> world.spawnParticle(Particle.CHERRY_LEAVES, loc.clone().add(0.0, 2.0, 0.0), 1, 0.2, 0.08, 0.2, 0.0);
             case FIREFLY -> world.spawnParticle(Particle.FIREFLY, loc.clone().add(0.0, 1.05, 0.0), 1, 0.4, 0.3, 0.4, 0.0);
-            case SNOW -> world.spawnParticle(Particle.SNOWFLAKE, loc.clone().add(0.0, 2.05, 0.0), 1, 0.22, 0.08, 0.22, 0.0);
-            case ASH -> world.spawnParticle(Particle.ASH, loc.clone().add(0.0, 1.8, 0.0), 1, 0.2, 0.15, 0.2, 0.0);
-            case WHITE_ASH -> world.spawnParticle(Particle.WHITE_ASH, loc.clone().add(0.0, 1.8, 0.0), 1, 0.2, 0.15, 0.2, 0.0);
-            case MYCELIUM -> world.spawnParticle(Particle.MYCELIUM, loc.clone().add(0.0, 0.15, 0.0), 2, 0.25, 0.05, 0.25, 0.0);
+            case SNOW -> world.spawnParticle(Particle.SNOWFLAKE, loc.clone().add(0.0, 1.2, 0.0), 12, 0.5, 0.5, 0.5, 0.05);
+            case WHITE_ASH -> world.spawnParticle(Particle.WHITE_ASH, loc.clone().add(0.0, 1.2, 0.0), 8, 0.4, 0.4, 0.4, 0.0);
             case SOUL -> world.spawnParticle(Particle.SOUL, loc.clone().add(0.0, 1.0, 0.0), 1, 0.2, 0.25, 0.2, 0.0);
             case PALE_OAK -> world.spawnParticle(Particle.PALE_OAK_LEAVES, loc.clone().add(0.0, 2.0, 0.0), 1, 0.2, 0.08, 0.2, 0.0);
-            case FALLING_SPORE -> world.spawnParticle(Particle.FALLING_SPORE_BLOSSOM, loc.clone().add(0.0, 1.9, 0.0), 1, 0.18, 0.08, 0.18, 0.0);
+            case FALLING_SPORE -> world.spawnParticle(Particle.FALLING_SPORE_BLOSSOM, loc.clone().add(0.0, 1.9, 0.0), 12, 0.5, 0.15, 0.5, 0.0);
             case SCULK_SOUL -> world.spawnParticle(Particle.SCULK_SOUL, loc.clone().add(0.0, 1.0, 0.0), 1, 0.18, 0.2, 0.18, 0.0);
-            case DRIP -> world.spawnParticle(Particle.DRIPPING_DRIPSTONE_WATER, loc.clone().add(0.0, 1.7, 0.0), 1, 0.12, 0.02, 0.12, 0.0);
+            case DRIP -> world.spawnParticle(Particle.DRIPPING_DRIPSTONE_WATER, loc.clone().add(0.0, 1.2, 0.0), 6, 0.35, 0.3, 0.35, 0.0);
             case COMPOST -> world.spawnParticle(Particle.COMPOSTER, loc.clone().add(0.0, 0.4, 0.0), 2, 0.2, 0.08, 0.2, 0.0);
             case SIGNAL_SMOKE -> world.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE, loc.clone().add(0.0, 0.6, 0.0), 1, 0.08, 0.15, 0.08, 0.0);
         }
