@@ -476,7 +476,9 @@ public class AFKScoreboard extends JavaPlugin implements Listener {
     /**
      * スペクテイターかバニッシュ中か。該当する人には見た目・ランキング・本人のボードを出さない（秒数は数える）
      * バニッシュは EssentialsX などが付けるメタデータ vanished で見る。EssentialsX は解除時に false を入れるので値で判定する
+     * メタデータの API は非推奨だが、ほかのプラグインのバニッシュを知る共通の手段がこれしかないので、警告だけ抑える
      */
+    @SuppressWarnings("deprecation")
     boolean isConcealed(Player player) {
         if (player.getGameMode() == GameMode.SPECTATOR) {
             return true;

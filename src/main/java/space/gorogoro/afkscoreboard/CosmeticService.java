@@ -3,6 +3,8 @@ package space.gorogoro.afkscoreboard;
 import com.destroystokyo.paper.event.entity.EntityZapEvent;
 import io.papermc.paper.block.bed.BedEnterProblem;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.DyeColor;
@@ -26,6 +28,7 @@ import org.bukkit.entity.Axolotl;
 import org.bukkit.entity.Bat;
 import org.bukkit.entity.Bee;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Breedable;
 import org.bukkit.entity.Camel;
 import org.bukkit.entity.Cat;
 import org.bukkit.entity.Chicken;
@@ -1049,7 +1052,10 @@ final class CosmeticService implements Listener {
         }
         if (entity instanceof Ageable ageable && kind.baby()) {
             ageable.setBaby();
-            ageable.setAgeLock(true);
+            // 成長を止められるのは Breedable(動物・村人など)だけ。子ピグリンは元から大人にならない
+            if (ageable instanceof Breedable breedable) {
+                breedable.setAgeLock(true);
+            }
         }
         if (entity instanceof PufferFish puffer) {
             // 0 が通常、1 が半膨張、2 が最大。半膨張は別枠で、サイズはそのまま
@@ -1076,10 +1082,8 @@ final class CosmeticService implements Listener {
             creaking.deactivate();
         }
         if (entity instanceof PiglinAbstract piglin) {
+            // 子供にするのは上の Ageable の setBaby() で済んでいる
             piglin.setImmuneToZombification(true);
-            if (kind.baby()) {
-                piglin.setBaby(true);
-            }
         }
         if (entity instanceof Piglin piglin) {
             piglin.setIsAbleToHunt(false);
@@ -1147,12 +1151,12 @@ final class CosmeticService implements Listener {
 
     private void applyVariant(Entity entity, CosmeticKinds.MountKind kind, String stored) {
         switch (kind) {
-            case CAT -> applyRegistry(Cat.Type.class, stored, type -> {
+            case CAT -> applyRegistry(RegistryKey.CAT_VARIANT, stored, type -> {
                 if (entity instanceof Cat cat) {
                     cat.setCatType(type);
                 }
             });
-            case FROG -> applyRegistry(Frog.Variant.class, stored, variant -> {
+            case FROG -> applyRegistry(RegistryKey.FROG_VARIANT, stored, variant -> {
                 if (entity instanceof Frog frog) {
                     frog.setVariant(variant);
                 }
@@ -1172,22 +1176,22 @@ final class CosmeticService implements Listener {
                     parrot.setVariant(pickEnum(Parrot.Variant.class, stored));
                 }
             }
-            case CHICKEN -> applyRegistry(Chicken.Variant.class, stored, variant -> {
+            case CHICKEN -> applyRegistry(RegistryKey.CHICKEN_VARIANT, stored, variant -> {
                 if (entity instanceof Chicken chicken) {
                     chicken.setVariant(variant);
                 }
             });
-            case COW, COW_ADULT -> applyRegistry(Cow.Variant.class, stored, variant -> {
+            case COW, COW_ADULT -> applyRegistry(RegistryKey.COW_VARIANT, stored, variant -> {
                 if (entity instanceof Cow cow) {
                     cow.setVariant(variant);
                 }
             });
-            case VILLAGER -> applyRegistry(Villager.Type.class, stored, type -> {
+            case VILLAGER -> applyRegistry(RegistryKey.VILLAGER_TYPE, stored, type -> {
                 if (entity instanceof Villager villager) {
                     villager.setVillagerType(type);
                 }
             });
-            case WOLF -> applyRegistry(Wolf.Variant.class, stored, variant -> {
+            case WOLF -> applyRegistry(RegistryKey.WOLF_VARIANT, stored, variant -> {
                 if (entity instanceof Wolf wolf) {
                     wolf.setVariant(variant);
                 }
@@ -1207,12 +1211,12 @@ final class CosmeticService implements Listener {
                     cow.setVariant(pickEnum(MushroomCow.Variant.class, stored));
                 }
             }
-            case ZOMBIE_NAUTILUS -> applyRegistry(ZombieNautilus.Variant.class, stored, variant -> {
+            case ZOMBIE_NAUTILUS -> applyRegistry(RegistryKey.ZOMBIE_NAUTILUS_VARIANT, stored, variant -> {
                 if (entity instanceof ZombieNautilus nautilus) {
                     nautilus.setVariant(variant);
                 }
             });
-            case PIG, PIG_ADULT -> applyRegistry(Pig.Variant.class, stored, variant -> {
+            case PIG, PIG_ADULT -> applyRegistry(RegistryKey.PIG_VARIANT, stored, variant -> {
                 if (entity instanceof Pig pig) {
                     pig.setVariant(variant);
                 }
@@ -1333,11 +1337,8 @@ final class CosmeticService implements Listener {
         return options.get(ThreadLocalRandom.current().nextInt(options.size()));
     }
 
-    private <T extends Keyed> void applyRegistry(Class<T> type, String stored, Consumer<T> setter) {
-        Registry<T> registry = Bukkit.getRegistry(type);
-        if (registry == null) {
-            return;
-        }
+    private <T extends Keyed> void applyRegistry(RegistryKey<T> key, String stored, Consumer<T> setter) {
+        Registry<T> registry = RegistryAccess.registryAccess().getRegistry(key);
         if (stored != null && !stored.isBlank()) {
             T value = registry.get(NamespacedKey.minecraft(stored));
             if (value != null) {
